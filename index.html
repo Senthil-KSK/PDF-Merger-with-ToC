@@ -1,0 +1,1204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PDF Index &amp; Merger</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://unpkg.com/@pdf-lib/fontkit@1.1.1/dist/fontkit.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background: radial-gradient(1100px 480px at 50% -120px, #e0e7ff 0%, rgba(224,231,255,0) 70%), #f8fafc;
+    }
+    .card {
+      background: #fff; border: 1px solid #e2e8f0; border-radius: 1rem;
+      box-shadow: 0 1px 2px rgba(15,23,42,.04), 0 10px 28px -14px rgba(15,23,42,.10);
+    }
+    .step-badge {
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      width: 2rem; height: 2rem; border-radius: 9999px; font-weight: 700; font-size: .85rem;
+      color: #fff; background: linear-gradient(135deg, #6366f1, #7c3aed);
+      box-shadow: 0 4px 10px -2px rgba(99,102,241,.45);
+    }
+    .field {
+      border: 1px solid #cbd5e1; border-radius: .6rem; padding: .55rem .75rem;
+      font-size: .875rem; background: #fff; transition: border-color .15s, box-shadow .15s; color: #0f172a;
+    }
+    .field:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,.18); }
+    .field-label { display: block; font-size: .75rem; font-weight: 600; color: #475569; margin-bottom: .3rem; letter-spacing: .02em; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: .4rem;
+      font-weight: 600; font-size: .85rem; border-radius: .6rem; padding: .5rem .85rem;
+      transition: background .15s, border-color .15s, color .15s; cursor: pointer;
+    }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-outline { border: 1px solid #c7d2fe; color: #4338ca; background: #eef2ff; }
+    .btn-outline:hover { background: #e0e7ff; }
+    .btn-soft { border: 1px solid #e2e8f0; color: #475569; background: #fff; }
+    .btn-soft:hover { background: #f8fafc; border-color: #cbd5e1; }
+
+    .icon-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 1.9rem; height: 1.9rem; border-radius: .5rem; border: 0; background: transparent;
+      color: #64748b; cursor: pointer; transition: background .15s, color .15s;
+    }
+    .icon-btn:hover:not(:disabled) { background: #eef2ff; color: #4338ca; }
+    .icon-btn.danger:hover:not(:disabled) { background: #fef2f2; color: #dc2626; }
+    .icon-btn:disabled { opacity: .3; cursor: not-allowed; }
+
+    .section-card { border: 1px solid #e2e8f0; border-radius: .9rem; padding: 1rem; background: #fbfbfd; }
+    .sec-num {
+      display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+      width: 1.7rem; height: 1.7rem; border-radius: .5rem; background: #e0e7ff; color: #4338ca;
+      font-weight: 700; font-size: .8rem;
+    }
+    .file-list { display: flex; flex-direction: column; gap: .45rem; min-height: 2.75rem; margin-bottom: .75rem; border-radius: .6rem; }
+    .file-item {
+      display: flex; align-items: center; gap: .6rem; padding: .5rem .6rem;
+      background: #fff; border: 1px solid #e2e8f0; border-radius: .65rem;
+      transition: border-color .12s, box-shadow .12s, opacity .12s;
+    }
+    .file-item:hover { border-color: #c7d2fe; }
+    .file-item.dragging { opacity: .35; }
+    .file-item.drop-before { box-shadow: 0 -3px 0 0 #6366f1; }
+    .file-item.drop-after  { box-shadow: 0 3px 0 0 #6366f1; }
+    .file-list.drop-end { outline: 2px dashed #818cf8; outline-offset: 3px; }
+    .drag-handle { cursor: grab; color: #94a3b8; display: inline-flex; padding: .15rem; }
+    .file-item:hover .drag-handle { color: #6366f1; }
+    .drag-handle:active { cursor: grabbing; }
+    .empty-hint { text-align: center; font-size: .8rem; color: #94a3b8; padding: .8rem; border: 1px dashed #e2e8f0; border-radius: .65rem; }
+    .file-idx { font-size: .7rem; font-weight: 700; color: #6366f1; background: #eef2ff; border-radius: .4rem; min-width: 1.5rem; text-align: center; padding: .1rem .3rem; }
+
+    .drop-zone {
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .15rem;
+      padding: .9rem; border: 2px dashed #cbd5e1; border-radius: .75rem; background: #fff;
+      color: #64748b; font-size: .85rem; cursor: pointer; transition: border-color .15s, background .15s;
+    }
+    .drop-zone:hover, .drop-zone.zone-active { border-color: #6366f1; background: #eef2ff; color: #4338ca; }
+
+    .fade-in { animation: fadeIn .25s ease; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+    .spinner { width: 1.1rem; height: 1.1rem; border: 2px solid rgba(255,255,255,.4); border-top-color: #fff; border-radius: 9999px; animation: spin .8s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .toggle-row { display: flex; align-items: flex-start; gap: .65rem; padding: .7rem .8rem; border: 1px solid #e2e8f0; border-radius: .7rem; background: #fff; cursor: pointer; }
+    .toggle-row:hover { border-color: #c7d2fe; }
+    .toggle-row input { margin-top: .2rem; width: 1rem; height: 1rem; accent-color: #4f46e5; }
+  </style>
+</head>
+<body class="min-h-screen text-slate-800 antialiased">
+
+<main class="max-w-4xl mx-auto px-4 py-10 md:py-14">
+
+  <!-- Header -->
+  <header class="text-center mb-10">
+    <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 text-white shadow-lg shadow-indigo-200 mb-4">
+      <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m0 12.75h7.5m-7.5 3H12M10.5 2.25H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>
+    </div>
+    <h1 class="text-3xl md:text-4xl font-bold tracking-tight text-slate-900">PDF Index &amp; Merger</h1>
+    <p class="mt-2 text-slate-500 max-w-xl mx-auto">Combine PDFs into one master file with a cover page, a clickable table of contents, bookmarks, and a screen-only “Back to Contents” button on every page.</p>
+  </header>
+
+  <!-- Step 1: Cover -->
+  <section class="card p-6 mb-6">
+    <div class="flex items-center gap-3 mb-5">
+      <span class="step-badge">1</span>
+      <div>
+        <h2 class="text-lg font-semibold text-slate-900 leading-tight">Cover page</h2>
+        <p class="text-sm text-slate-500">Optional — leave everything empty to skip the cover.</p>
+      </div>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-4">
+      <div>
+        <label for="cover-title" class="field-label">Title</label>
+        <input type="text" id="cover-title" class="field w-full" placeholder="e.g., Quarterly Report" />
+        <span class="field-label mt-2">Title font and size (pt)</span>
+        <div class="grid gap-2" style="grid-template-columns:1fr 5.5rem">
+          <select id="cover-title-font" class="field font-select w-full" data-default="HelveticaBold" aria-label="Title font"></select>
+          <input type="number" id="cover-title-size" class="field w-full" min="12" max="60" step="1" value="34" aria-label="Title font size" />
+        </div>
+      </div>
+      <div>
+        <label for="cover-author" class="field-label">Author / Department</label>
+        <input type="text" id="cover-author" class="field w-full" placeholder="e.g., Finance Department" />
+        <span class="field-label mt-2">Author font and size (pt)</span>
+        <div class="grid gap-2" style="grid-template-columns:1fr 5.5rem">
+          <select id="cover-author-font" class="field font-select w-full" data-default="HelveticaBold" aria-label="Author font"></select>
+          <input type="number" id="cover-author-size" class="field w-full" min="8" max="40" step="1" value="14" aria-label="Author font size" />
+        </div>
+      </div>
+    </div>
+
+
+    <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 flex flex-wrap items-center gap-3">
+      <div class="text-xs text-slate-600 flex-1 min-w-[14rem]"><strong>Book Antiqua</strong> is not built into PDFs, so load its font files from your computer once (on Windows they are usually <code>BKANT.TTF</code> and <code>ANTQUAB.TTF</code> in <code>C:\Windows\Fonts</code>). The page remembers them in this browser.</div>
+      <label for="font-files" class="btn btn-outline">Load Book Antiqua</label>
+      <input type="file" id="font-files" accept=".ttf,.otf" multiple class="hidden" />
+      <span id="font-status" class="text-xs text-slate-500 w-full">Not loaded yet.</span>
+    </div>
+
+    <div class="mt-4">
+      <span class="field-label">Description details</span>
+      <div id="subject-details-container" class="space-y-2"></div>
+      <button id="add-subject-row-btn" type="button" class="btn btn-soft mt-2">
+        <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+        Add detail
+      </button>
+    </div>
+
+    <div class="mt-4">
+      <span class="field-label">Header image</span>
+      <div class="flex flex-wrap items-center gap-3">
+        <label for="cover-image" class="btn btn-outline">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>
+          Choose image
+        </label>
+        <input type="file" id="cover-image" accept="image/png, image/jpeg" class="hidden" />
+        <div id="image-preview" class="hidden items-center gap-3 bg-slate-50 border border-slate-200 rounded-lg p-2">
+          <img id="preview-img" src="#" alt="Image preview" class="max-h-14 rounded-md" />
+          <button id="remove-image-btn" type="button" class="icon-btn danger" title="Remove image" aria-label="Remove image">
+            <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        <span class="text-xs text-slate-400">PNG or JPG</span>
+      </div>
+    </div>
+
+    <div class="mt-5">
+      <span class="field-label">Text below header (optional)</span>
+      <input type="text" id="cover-sub-text" class="field w-full" placeholder="e.g., Department of Science and Humanities" />
+      <div class="flex flex-wrap gap-2 mt-2">
+        <button type="button" class="btn btn-soft sub-chip !text-xs" data-text="Department of Science and Humanities">Department of Science and Humanities</button>
+        <button type="button" class="btn btn-soft sub-chip !text-xs" data-text="Office of the Controller of Examinations">Office of the Controller of Examinations</button>
+        <button type="button" class="btn btn-soft sub-chip !text-xs" data-text="">Clear</button>
+      </div>
+      <div class="grid grid-cols-2 gap-3 mt-3">
+        <div>
+          <label for="cover-sub-font" class="field-label">Font</label>
+          <select id="cover-sub-font" class="field font-select w-full" data-default="HelveticaBold"></select>
+        </div>
+        <div>
+          <label for="cover-sub-size" class="field-label">Font size (pt)</label>
+          <input type="number" id="cover-sub-size" class="field w-full" min="8" max="48" step="1" value="18" />
+        </div>
+      </div>
+      <p class="text-xs text-slate-400 mt-2">Printed in the gap between the header image and the title, centred.</p>
+    </div>
+
+    <div class="grid md:grid-cols-2 gap-3 mt-5">
+      <label class="toggle-row">
+        <input id="include-date" type="checkbox" />
+        <span><span class="block text-sm font-medium text-slate-800">Include today’s date</span><span class="block text-xs text-slate-500">Shown at the bottom of the cover page.</span></span>
+      </label>
+      <label class="toggle-row">
+        <input id="back-button" type="checkbox" checked />
+        <span><span class="block text-sm font-medium text-slate-800">“Back to Contents” button</span><span class="block text-xs text-slate-500">Bottom-right of every page on screen; click to jump to the contents. Never printed.</span></span>
+      </label>
+    </div>
+  </section>
+
+  <!-- Step 2: Sections -->
+  <section class="card p-6 mb-6">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+      <div class="flex items-center gap-3">
+        <span class="step-badge">2</span>
+        <div>
+          <h2 class="text-lg font-semibold text-slate-900 leading-tight">Documents</h2>
+          <p class="text-sm text-slate-500">Drag files by the handle to reorder, or pick an automatic order.</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <label for="global-sort" class="text-xs font-semibold text-slate-500">Order all</label>
+        <select id="global-sort" class="field !py-1.5 !w-auto">
+          <option value="manual">Manual order</option>
+          <option value="asc">Name A → Z</option>
+          <option value="desc">Name Z → A</option>
+        </select>
+      </div>
+    </div>
+
+    <div id="sections-container" class="space-y-4"></div>
+
+    <button id="add-section-btn" type="button" class="btn btn-soft w-full mt-4 !border-dashed !py-2.5">
+      <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M12 5v14M5 12h14"/></svg>
+      Add new section
+    </button>
+  </section>
+
+  <!-- Step 3: Generate -->
+  <section class="card p-6">
+    <div class="flex items-center gap-3 mb-4">
+      <span class="step-badge">3</span>
+      <div>
+        <h2 class="text-lg font-semibold text-slate-900 leading-tight">Generate</h2>
+        <p id="summary" class="text-sm text-slate-500">No files added yet.</p>
+      </div>
+    </div>
+
+    <button id="preview-btn" type="button" disabled class="btn btn-outline w-full !py-3 mb-3">
+      <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M2.04 12.32a1 1 0 010-.64C3.42 7.51 7.36 4.5 12 4.5c4.64 0 8.57 3.01 9.96 7.18a1 1 0 010 .64C20.58 16.49 16.64 19.5 12 19.5c-4.64 0-8.58-3.01-9.96-7.18z"/><path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+      Preview cover &amp; contents
+    </button>
+    <button id="merge-btn" type="button" disabled
+      class="w-full flex items-center justify-center gap-2 bg-gradient-to-r from-indigo-600 to-violet-600 text-white font-semibold py-3 px-6 rounded-xl shadow-md shadow-indigo-200 hover:from-indigo-700 hover:to-violet-700 disabled:from-slate-300 disabled:to-slate-300 disabled:shadow-none disabled:cursor-not-allowed transition">
+      <span id="merge-spinner" class="spinner hidden"></span>
+      <span id="merge-label">Generate merged PDF</span>
+    </button>
+    <div id="status" class="mt-3 text-sm text-center text-slate-600 min-h-[1.5rem]" role="status"></div>
+
+    <div id="download-container" class="mt-3 hidden">
+      <a id="download-link" download="merged-document.pdf"
+         class="w-full flex items-center justify-center gap-2 bg-emerald-600 text-white font-semibold py-3 px-6 rounded-xl hover:bg-emerald-700 transition">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3"/></svg>
+        Download your PDF
+      </a>
+    </div>
+  </section>
+
+  <div id="preview-modal" class="hidden fixed inset-0 z-50 bg-slate-900/70 flex items-start justify-center p-3 md:p-6 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Preview">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl">
+      <div class="sticky top-0 z-10 bg-white rounded-t-2xl border-b border-slate-200 px-5 py-3 flex items-center justify-between gap-3">
+        <div>
+          <h3 class="font-semibold text-slate-900">Preview</h3>
+          <p class="text-xs text-slate-500">Cover page and table of contents. Page numbers match the final PDF.</p>
+        </div>
+        <div class="flex gap-2">
+          <button id="preview-refresh" type="button" class="btn btn-soft">Refresh</button>
+          <button id="preview-close" type="button" class="btn btn-outline">Close</button>
+        </div>
+      </div>
+      <div id="preview-body" class="p-4 space-y-5 bg-slate-100 rounded-b-2xl min-h-[8rem]"></div>
+    </div>
+  </div>
+
+  <p class="text-center text-xs text-slate-400 mt-8">Everything runs in your browser — your files are never uploaded.</p>
+</main>
+
+
+<!-- ============================ PDF BUILDER ============================ -->
+<script id="builder">
+(function () {
+  const { PDFDocument, rgb, StandardFonts, degrees, PDFName, PDFHexString,
+          pushGraphicsState, popGraphicsState, rectangle, clip, endPath } = PDFLib;
+
+  const A4 = { w: 595.28, h: 841.89 };
+  const C = {
+    accent:     rgb(0.31, 0.27, 0.90),
+    accentDark: rgb(0.22, 0.19, 0.70),
+    ink:        rgb(0.09, 0.11, 0.16),
+    muted:      rgb(0.42, 0.45, 0.52),
+    faint:      rgb(0.74, 0.77, 0.82),
+    band:       rgb(0.93, 0.94, 1.00),
+    white:      rgb(1, 1, 1)
+  };
+  const tick = () => new Promise(r => setTimeout(r, 0));
+
+  /* ---------- text helpers (standard fonts only support Latin-1) ---------- */
+  function clean(font, text) {
+    let out = '';
+    for (const ch of String(text == null ? '' : text).replace(/[\r\n\t]+/g, ' ')) {
+      try { font.widthOfTextAtSize(ch, 10); out += ch; } catch (e) { out += '?'; }
+    }
+    return out;
+  }
+
+  function wrapText(text, font, size, maxW, maxLines) {
+    maxLines = maxLines || Infinity;
+    text = clean(font, text).trim();
+    const w = s => font.widthOfTextAtSize(s, size);
+    const tokens = text.match(/[^\s_\-\/]+[\s_\-\/]*|[\s_\-\/]+/g) || [];
+    const lines = [];
+    let cur = '';
+    for (const tok of tokens) {
+      const test = cur + tok;
+      if (w(test.trimEnd()) <= maxW) { cur = test; continue; }
+      if (cur) { lines.push(cur.trimEnd()); cur = ''; }
+      if (w(tok.trimEnd()) <= maxW) { cur = tok; continue; }
+      let piece = '';                                  // single token wider than the line: break by character
+      for (const ch of tok) {
+        if (piece && w(piece + ch) > maxW) { lines.push(piece); piece = ''; }
+        piece += ch;
+      }
+      cur = piece;
+    }
+    if (cur.trim()) lines.push(cur.trimEnd());
+    if (!lines.length) lines.push('');
+    if (lines.length > maxLines) {
+      lines.length = maxLines;
+      let last = lines[maxLines - 1];
+      while (last && w(last + '...') > maxW) last = last.slice(0, -1);
+      lines[maxLines - 1] = last.trimEnd() + '...';
+    }
+    return lines;
+  }
+
+  function drawCentered(page, text, font, size, y, color) {
+    const w = font.widthOfTextAtSize(text, size);
+    page.drawText(text, { x: (A4.w - w) / 2, y, size, font, color });
+  }
+
+  /* ---------- links, buttons, bookmarks ---------- */
+  function addLink(doc, page, rect, targetRef) {
+    const ref = doc.context.register(doc.context.obj({
+      Type: 'Annot', Subtype: 'Link', Rect: rect, Border: [0, 0, 0],
+      A: { Type: 'Action', S: 'GoTo', D: [targetRef, 'Fit'] }
+    }));
+    page.node.addAnnot(ref);
+  }
+
+  // "Back to Contents" button. It is a NON-PRINTING annotation: it shows on screen but the Print flag is
+  // not set, so it never appears on paper. A transparent link on top of it makes it clickable.
+  const apCache = new WeakMap();
+  const BTN_LABEL = 'Back to Contents';
+
+  function backButtonAppearance(doc, font, rot, bw, bh) {
+    let cache = apCache.get(doc);
+    if (!cache) { cache = {}; apCache.set(doc, cache); }
+    if (cache[rot]) return cache[rot];
+    const rad = rot * Math.PI / 180;
+    const cos = Math.round(Math.cos(rad)), sin = Math.round(Math.sin(rad));
+    const ops =
+      'q 1 1 1 rg 0.31 0.27 0.9 RG 0.8 w 0.4 0.4 ' + (bw - 0.8) + ' ' + (bh - 0.8) + ' re B Q ' +
+      'BT /F1 8 Tf 0.22 0.19 0.7 rg 9 5.6 Td (' + BTN_LABEL + ') Tj ET';
+    const stream = doc.context.stream(ops, {
+      Type: 'XObject', Subtype: 'Form', BBox: [0, 0, bw, bh],
+      Matrix: [cos, sin, -sin, cos, 0, 0],            // keeps the button upright on rotated pages
+      Resources: { Font: { F1: font.ref } }
+    });
+    return (cache[rot] = doc.context.register(stream));
+  }
+
+  function addBackButton(doc, page, font, tocRef) {
+    const cb = page.getCropBox();
+    let rot = ((page.getRotation().angle % 360) + 360) % 360;
+    if (rot % 90) rot = 0;
+    const bw = Math.ceil(font.widthOfTextAtSize(BTN_LABEL, 8)) + 18, bh = 18, m = 12;
+    const vw = (rot === 90 || rot === 270) ? cb.height : cb.width;
+    const map = (vx, vy) => {
+      let x, y;
+      switch (rot) {
+        case 90:  x = cb.width - vy;  y = vx; break;
+        case 180: x = cb.width - vx;  y = cb.height - vy; break;
+        case 270: x = vy;             y = cb.height - vx; break;
+        default:  x = vx;             y = vy;
+      }
+      return { x: x + cb.x, y: y + cb.y };
+    };
+    const x0 = vw - m - bw, y0 = m;
+    const p0 = map(x0, y0), p1 = map(x0 + bw, y0 + bh);
+    const rect = [Math.min(p0.x, p1.x), Math.min(p0.y, p1.y), Math.max(p0.x, p1.x), Math.max(p0.y, p1.y)];
+
+    const stamp = doc.context.register(doc.context.obj({
+      Type: 'Annot', Subtype: 'Stamp', Rect: rect,
+      F: 128,                                          // Locked only: shown on screen, NOT printed (no /Contents, so no hover note)
+      AP: { N: backButtonAppearance(doc, font, rot, bw, bh) }
+    }));
+    page.node.addAnnot(stamp);
+    addLink(doc, page, rect, tocRef);
+  }
+
+  function addOutline(doc, items) {
+    const ctx = doc.context;
+    const rootRef = ctx.nextRef();
+    let total = 0;
+    const build = (list, parentRef) => {
+      const refs = list.map(() => ctx.nextRef());
+      list.forEach((it, i) => {
+        total++;
+        const d = { Title: PDFHexString.fromText(it.title), Parent: parentRef, Dest: [it.ref, 'Fit'] };
+        if (i > 0) d.Prev = refs[i - 1];
+        if (i < list.length - 1) d.Next = refs[i + 1];
+        if (it.children && it.children.length) {
+          const kids = build(it.children, refs[i]);
+          d.First = kids[0]; d.Last = kids[kids.length - 1]; d.Count = it.children.length;
+        }
+        ctx.assign(refs[i], ctx.obj(d));
+      });
+      return refs;
+    };
+    const top = build(items, rootRef);
+    ctx.assign(rootRef, ctx.obj({ Type: 'Outlines', First: top[0], Last: top[top.length - 1], Count: total }));
+    doc.catalog.set(PDFName.of('Outlines'), rootRef);
+  }
+
+  /* ---------- cover page ---------- */
+  async function drawCover(doc, page, cover, f, getFont) {
+    const W = A4.w, H = A4.h;
+    let bannerH = 0;
+    if (cover.image) {
+      const bytes = new Uint8Array(await cover.image.arrayBuffer());
+      const isPng = bytes[0] === 0x89 && bytes[1] === 0x50;
+      let img;
+      try { img = isPng ? await doc.embedPng(bytes) : await doc.embedJpg(bytes); }
+      catch (e) { throw new Error('Could not use the header image: ' + e.message); }
+      // Full-bleed banner: spans the whole page width, flush with the top edge.
+      const natH = img.height * W / img.width;
+      bannerH = Math.min(natH, 280);                   // very tall images are cropped from the bottom
+      page.pushOperators(pushGraphicsState(), rectangle(0, H - bannerH, W, bannerH), clip(), endPath());
+      page.drawImage(img, { x: 0, y: H - natH, width: W, height: natH });
+      page.pushOperators(popGraphicsState());
+      page.drawRectangle({ x: 0, y: H - bannerH - 4, width: W, height: 4, color: C.accent });
+    } else {
+      page.drawRectangle({ x: 0, y: H - 14, width: W, height: 14, color: C.accent });
+    }
+
+    // Optional line(s) of text directly under the header (e.g. department / office name)
+    const topEdge = bannerH || 14;
+    let subH = 0;
+    if (cover.sub && cover.sub.text && cover.sub.text.trim()) {
+      const sf = await getFont(cover.sub.font);
+      const size = Math.max(8, Math.min(48, Number(cover.sub.size) || 18));
+      const lines = wrapText(cover.sub.text, sf, size, W - 100, 3);
+      let sy = H - topEdge - 16 - size;
+      for (const ln of lines) { drawCentered(page, ln, sf, size, sy, C.ink); sy -= size * 1.25; }
+      subH = lines.length * size * 1.25 + 22;
+    }
+
+    let y = Math.min(H * 0.60, H - topEdge - subH - 90);
+    if (cover.title && cover.title.trim()) {
+      const tf = await getFont(cover.titleFont || 'HelveticaBold');
+      const ts = Math.max(12, Math.min(60, Number(cover.titleSize) || 34));
+      for (const line of wrapText(cover.title, tf, ts, W - 120, 4)) {
+        drawCentered(page, line, tf, ts, y, C.ink);
+        y -= ts * 1.23;
+      }
+      page.drawRectangle({ x: (W - 64) / 2, y: y + 14, width: 64, height: 4, color: C.accent });
+      y -= 30;
+    }
+
+    for (const d of (cover.details || [])) {
+      const label = clean(f.bold, d.label).toUpperCase();
+      const lines = wrapText(d.value, f.reg, 16, W - 60 - (W / 2 + 14), 3);
+      const lw = f.bold.widthOfTextAtSize(label, 16);
+      page.drawText(label, { x: W / 2 - 14 - lw, y, size: 16, font: f.bold, color: C.muted });
+      lines.forEach((ln, i) => page.drawText(ln, { x: W / 2 + 14, y: y - i * 20, size: 16, font: f.reg, color: C.ink }));
+      y -= lines.length * 20 + 10;
+    }
+
+    let fy = 120;
+    if (cover.author && cover.author.trim()) {
+      const af = await getFont(cover.authorFont || 'HelveticaBold');
+      const as = Math.max(8, Math.min(40, Number(cover.authorSize) || 14));
+      page.drawLine({ start: { x: W / 2 - 70, y: fy + 6 }, end: { x: W / 2 + 70, y: fy + 6 },
+                      thickness: 1, color: C.faint, dashArray: [5, 4] });
+      fy -= 16;
+      for (const line of wrapText(cover.author, af, as, W - 140, 2)) {
+        drawCentered(page, line, af, as, fy, C.ink);
+        fy -= as * 1.2;
+      }
+      fy -= 4;
+    }
+    if (cover.includeDate) {
+      const s = new Date().toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+      drawCentered(page, clean(f.reg, s), f.reg, 10.5, fy, C.muted);
+    }
+  }
+
+  /* ---------- table of contents ---------- */
+  const TOC = { L: 50, R: A4.w - 50, BOTTOM: 62, FIRST_TOP: A4.h - 108, CONT_TOP: A4.h - 96 };
+
+  function layoutToc(secs, f) {
+    const { L, R, BOTTOM, FIRST_TOP, CONT_TOP } = TOC;
+    const secW = R - 10 - 82 - 86;
+    const nameW = R - 10 - 66 - 104;
+    const specs = secs.map((s, i) => ({
+      kind: 'section', idx: i, num: String(i + 1), title: s.title,
+      lines: wrapText(s.title, f.bold, 12.5, secW, 2),
+      files: s.files.map((file, j) => ({
+        kind: 'file', sec: i, idx: j, num: (i + 1) + '.' + (j + 1),
+        lines: wrapText(file.name.replace(/\.pdf$/i, ''), f.reg, 10.5, nameW, 2)
+      }))
+    }));
+    specs.forEach(s => {
+      s.h = s.lines.length * 16 + 14;
+      s.files.forEach(r => { r.h = r.lines.length * 14 + 7; });
+    });
+
+    const pages = [];
+    let page, y;
+    const newPage = () => { page = { rows: [] }; pages.push(page); y = pages.length === 1 ? FIRST_TOP : CONT_TOP; };
+    newPage();
+    for (const s of specs) {
+      const gap = page.rows.length ? 12 : 0;
+      const need = gap + s.h + (s.files[0] ? s.files[0].h : 0);
+      if (page.rows.length && y - need < BOTTOM) newPage();
+      y -= page.rows.length ? 12 : 0;
+      page.rows.push({ spec: s, top: y });
+      y -= s.h;
+      for (const r of s.files) {
+        if (y - r.h < BOTTOM) {
+          newPage();
+          const cont = { kind: 'cont', sec: s.idx, h: 22,
+            text: wrapText(s.num + '. ' + s.title + ' (continued)', f.bold, 9.5, R - L - 20, 1)[0] };
+          page.rows.push({ spec: cont, top: y });
+          y -= cont.h;
+        }
+        page.rows.push({ spec: r, top: y });
+        y -= r.h;
+      }
+    }
+    return pages;
+  }
+
+  function drawToc(doc, tocPages, layout, secInfo, f, totals) {
+    const { L, R } = TOC;
+    layout.forEach((pg, pi) => {
+      const page = tocPages[pi];
+      if (pi === 0) {
+        page.drawRectangle({ x: 0, y: A4.h - 14, width: A4.w, height: 14, color: C.accent });
+        page.drawText('Table of Contents', { x: L, y: A4.h - 70, size: 20, font: f.bold, color: C.ink });
+        page.drawRectangle({ x: L, y: A4.h - 82, width: 40, height: 3, color: C.accent });
+        page.drawText('Click any entry to jump to it.',
+          { x: L, y: 34, size: 8.5, font: f.reg, color: C.muted });
+      } else {
+        page.drawText('Table of Contents (continued)', { x: L, y: A4.h - 62, size: 14, font: f.bold, color: C.ink });
+        page.drawRectangle({ x: L, y: A4.h - 72, width: R - L, height: 0.8, color: C.faint });
+      }
+      page.drawText('Contents ' + (pi + 1) + '/' + layout.length, { x: R - 52, y: 34, size: 8.5, font: f.reg, color: C.muted });
+
+      for (const row of pg.rows) {
+        const s = row.spec, top = row.top;
+
+        if (s.kind === 'section') {
+          const info = secInfo[s.idx];
+          page.drawRectangle({ x: L, y: top - s.h, width: R - L, height: s.h, color: C.band });
+          page.drawRectangle({ x: L, y: top - s.h, width: 3.5, height: s.h, color: C.accent });
+          s.lines.forEach((ln, i) => page.drawText(ln, { x: L + 32, y: top - 18 - i * 16, size: 12.5, font: f.bold, color: C.ink }));
+          page.drawText(s.num, { x: L + 13, y: top - 18, size: 12.5, font: f.bold, color: C.accent });
+          const a = info.start + 1, b = info.end + 1;
+          const rng = String(a) + (b > a ? '\u2013' + b : '');
+          const rw = f.bold.widthOfTextAtSize(clean(f.bold, rng), 11);
+          page.drawText(clean(f.bold, rng), { x: R - 10 - rw, y: top - 18, size: 11, font: f.bold, color: C.accentDark });
+          addLink(doc, page, [L, top - s.h, R, top], info.ref);
+
+        } else if (s.kind === 'file') {
+          const fi = secInfo[s.sec].files[s.idx];
+          const lastY = top - 12 - (s.lines.length - 1) * 14;
+          page.drawText(s.num, { x: L + 22, y: top - 12, size: 9, font: f.reg, color: C.muted });
+          s.lines.forEach((ln, i) => page.drawText(ln, { x: L + 54, y: top - 12 - i * 14, size: 10.5, font: f.reg, color: C.ink }));
+          const a = fi.start + 1, b = fi.start + fi.count;
+          const rng = clean(f.reg, String(a) + (b > a ? '\u2013' + b : ''));
+          const rw = f.reg.widthOfTextAtSize(rng, 10.5);
+          page.drawText(rng, { x: R - 10 - rw, y: lastY, size: 10.5, font: f.reg, color: C.ink });
+          // dot leader on the last line
+          const lw = f.reg.widthOfTextAtSize(s.lines[s.lines.length - 1], 10.5);
+          const start = L + 54 + lw + 6, end = R - 10 - rw - 6;
+          const dotW = f.reg.widthOfTextAtSize('.', 9);
+          const unit = dotW + 3.4;
+          if (end - start > unit * 2) {
+            let x = L + Math.ceil((start - L) / unit) * unit;   // shared grid so dots line up between rows
+            for (; x + dotW <= end; x += unit) page.drawText('.', { x, y: lastY, size: 9, font: f.reg, color: C.faint });
+          }
+          addLink(doc, page, [L, top - s.h, R, top], fi.ref);
+
+        } else if (s.kind === 'cont') {
+          page.drawText(s.text, { x: L + 6, y: top - 14, size: 9.5, font: f.bold, color: C.muted });
+        }
+      }
+    });
+  }
+
+  /* ---------- main entry ---------- */
+  async function buildMergedPdf(opts) {
+    const onProgress = opts.onProgress || function () {};
+    const cover = opts.cover || {};
+    const secs = (opts.sections || []).filter(s => s.files.length > 0)
+      .map((s, i) => ({ title: (s.title || '').trim() || ('Section ' + (i + 1)), files: s.files }));
+    if (!secs.length) throw new Error('Please add at least one PDF file.');
+
+    const doc = await PDFDocument.create();
+    doc.setTitle((cover.title && cover.title.trim()) || 'Merged document');
+    doc.setCreator('PDF Index & Merger');
+    doc.setProducer('PDF Index & Merger');
+    if (typeof fontkit !== 'undefined') doc.registerFontkit(fontkit);
+    const custom = opts.customFonts || {};
+    const fontCache = {};
+    const getFont = async key => {
+      if (fontCache[key]) return fontCache[key];
+      let font;
+      if (key === 'BookAntiqua' || key === 'BookAntiquaBold') {
+        const bytes = custom[key];
+        if (!bytes) throw new Error('Book Antiqua' + (key === 'BookAntiquaBold' ? ' Bold' : '') + ' is selected but its font file is not loaded. Use "Load Book Antiqua" in the Cover page section.');
+        if (typeof fontkit === 'undefined') throw new Error('The font library did not load. Check your internet connection and reload the page.');
+        font = await doc.embedFont(bytes, { subset: true });
+      } else {
+        font = await doc.embedFont(StandardFonts[key] || StandardFonts.HelveticaBold);
+      }
+      return (fontCache[key] = font);
+    };
+    const f = {
+      reg:  await doc.embedFont(StandardFonts.Helvetica),
+      bold: await doc.embedFont(StandardFonts.HelveticaBold)
+    };
+
+    const hasCover = !!(cover.title && cover.title.trim() || cover.author && cover.author.trim() || cover.image ||
+                        (cover.details && cover.details.length) || cover.includeDate ||
+                        (cover.sub && cover.sub.text && cover.sub.text.trim()));
+
+    // 1) lay out the table of contents (page count is known before any page numbers are)
+    const layout = layoutToc(secs, f);
+
+    // 2) create pages in final order
+    const coverPage = hasCover ? doc.addPage([A4.w, A4.h]) : null;
+    const tocPages = layout.map(() => doc.addPage([A4.w, A4.h]));
+    const secInfo = [];
+    const totalFiles = secs.reduce((a, s) => a + s.files.length, 0);
+    let done = 0;
+
+    for (let i = 0; i < secs.length; i++) {
+      const sec = secs[i];
+      const info = { title: sec.title, start: doc.getPageCount(), files: [] };
+      for (const file of sec.files) {
+        onProgress('Merging ' + (done + 1) + ' of ' + totalFiles + ': ' + file.name);
+        await tick();
+        let pages, startIndex;
+        if (opts.preview && file.pageCount > 0) {
+          // preview: blank stand-in pages are enough to compute the real page numbers
+          startIndex = doc.getPageCount();
+          pages = Array.from({ length: file.pageCount }, () => doc.addPage([A4.w, A4.h]));
+        } else {
+          let donor;
+          try {
+            donor = await PDFDocument.load(await file.file.arrayBuffer(), { ignoreEncryption: true, updateMetadata: false });
+          } catch (e) {
+            throw new Error('Could not read "' + file.name + '": ' + e.message);
+          }
+          const copied = await doc.copyPages(donor, donor.getPageIndices());
+          if (!copied.length) throw new Error('"' + file.name + '" has no pages.');
+          startIndex = doc.getPageCount();
+          pages = copied.map(p => doc.addPage(p));
+        }
+        info.files.push({ name: file.name, start: startIndex, count: pages.length, pages, ref: pages[0].ref });
+        done++;
+      }
+      info.end = doc.getPageCount() - 1;
+      info.ref = info.files[0].ref;                    // sections link to their first page
+      secInfo.push(info);
+    }
+
+    onProgress('Building contents and links…');
+    await tick();
+
+    // 3) draw everything that depends on final page numbers
+    const tocRef = tocPages[0].ref;
+    const totalContentPages = secInfo.reduce((a, s) => a + s.files.reduce((b, x) => b + x.count, 0), 0);
+
+    if (coverPage) await drawCover(doc, coverPage, cover, f, getFont);
+    drawToc(doc, tocPages, layout, secInfo, f, { sections: secs.length, files: totalFiles, pages: totalContentPages });
+
+    if (opts.backButton !== false) {
+      secInfo.forEach(info => {
+        info.files.forEach(fi => fi.pages.forEach(p => addBackButton(doc, p, f.bold, tocRef)));
+      });
+    }
+
+    // 4) bookmarks panel
+    const outline = [];
+    if (coverPage) outline.push({ title: 'Cover', ref: coverPage.ref });
+    outline.push({ title: 'Table of Contents', ref: tocRef });
+    secInfo.forEach((info, i) => outline.push({
+      title: (i + 1) + '. ' + info.title, ref: info.ref,
+      children: info.files.map(fi => ({ title: fi.name.replace(/\.pdf$/i, ''), ref: fi.ref }))
+    }));
+    addOutline(doc, outline);
+
+    const bytes = await doc.save();
+    if (!opts.preview) return bytes;
+    const labels = [];
+    if (coverPage) labels.push('Cover page');
+    tocPages.forEach((_, i) => labels.push(tocPages.length > 1 ? 'Table of Contents (' + (i + 1) + ' of ' + tocPages.length + ')' : 'Table of Contents'));
+    return { bytes, previewPages: labels.length, labels };
+  }
+
+  window.PdfBuilder = { buildMergedPdf };
+})();
+</script>
+
+
+<!-- ============================== PAGE UI ============================== -->
+<script>
+const { PDFDocument } = PDFLib;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const sectionsContainer = $('sections-container'),
+      mergeBtn = $('merge-btn'), statusDiv = $('status'),
+      downloadContainer = $('download-container'), downloadLink = $('download-link'),
+      coverImageInput = $('cover-image'), imagePreview = $('image-preview'), previewImg = $('preview-img'),
+      detailsContainer = $('subject-details-container'), globalSort = $('global-sort');
+
+const FONT_CHOICES = [['HelveticaBold', 'Helvetica Bold'], ['Helvetica', 'Helvetica'], ['TimesRomanBold', 'Times Roman Bold'],
+  ['TimesRoman', 'Times Roman'], ['TimesRomanItalic', 'Times Roman Italic'], ['BookAntiqua', 'Book Antiqua'],
+  ['BookAntiquaBold', 'Book Antiqua Bold'], ['CourierBold', 'Courier Bold'], ['Courier', 'Courier']];
+document.querySelectorAll('select.font-select').forEach(sel => {
+  sel.innerHTML = FONT_CHOICES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('');
+  sel.value = sel.dataset.default;
+});
+
+/* Book Antiqua: user supplies the font files once; they are remembered in this browser (localStorage) */
+const customFonts = {};
+const FONT_KEYS = ['BookAntiqua', 'BookAntiquaBold'];
+const toB64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+const fromB64 = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+function fontStatus(extra) {
+  const parts = FONT_KEYS.map(k => (k === 'BookAntiqua' ? 'Regular' : 'Bold') + (customFonts[k] ? ' ✓' : ' –'));
+  $('font-status').textContent = 'Book Antiqua: ' + parts.join('  ·  ') + (extra ? '   ' + extra : '');
+}
+try { FONT_KEYS.forEach(k => { const v = localStorage.getItem('pdfMerger:' + k); if (v) customFonts[k] = fromB64(v); }); } catch (e) {}
+fontStatus();
+$('font-files').addEventListener('change', async e => {
+  const notes = [];
+  for (const file of Array.from(e.target.files)) {
+    try {
+      if (typeof fontkit === 'undefined') throw new Error('font library not loaded (check internet)');
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const ft = fontkit.create(bytes);
+      const fam = ft.familyName || '', sub = ft.subfamilyName || '';
+      if (!/antiqua/i.test(fam)) { notes.push(`${file.name} is "${fam}", not Book Antiqua — skipped.`); continue; }
+      if (/italic|oblique/i.test(sub)) { notes.push(`${file.name} is italic — not used.`); continue; }
+      const key = /bold/i.test(sub) ? 'BookAntiquaBold' : 'BookAntiqua';
+      customFonts[key] = bytes;
+      try { localStorage.setItem('pdfMerger:' + key, toB64(bytes)); } catch (err) {}
+    } catch (err) { notes.push(`${file.name}: ${err.message}`); }
+  }
+  fontStatus(notes.join(' '));
+  e.target.value = '';
+});
+
+let sections = [], secCounter = 0, fileCounter = 0, defaultSort = 'manual', drag = null, lastUrl = null;
+
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+function applySort(sec) {
+  if (sec.sort === 'manual') return;
+  const dir = sec.sort === 'asc' ? 1 : -1;
+  sec.files.sort((a, b) => collator.compare(a.name, b.name) * dir);
+}
+
+const ICON = {
+  grip: '<svg class="w-4 h-4" viewBox="0 0 20 20" fill="currentColor"><circle cx="7" cy="5" r="1.5"/><circle cx="13" cy="5" r="1.5"/><circle cx="7" cy="10" r="1.5"/><circle cx="13" cy="10" r="1.5"/><circle cx="7" cy="15" r="1.5"/><circle cx="13" cy="15" r="1.5"/></svg>',
+  up: '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7"/></svg>',
+  down: '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>',
+  x: '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2"><path stroke-linecap="round" d="M6 6l12 12M18 6L6 18"/></svg>',
+  trash: '<svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M14.74 9l-.35 9m-4.78 0L9.26 9m9.97-3.21c.34.05.68.11 1.02.17m-1.02-.17L18.16 19.67a2.25 2.25 0 01-2.24 2.08H8.08a2.25 2.25 0 01-2.24-2.08L4.77 5.79m14.46 0a48.1 48.1 0 00-3.48-.4m-12 .57c.34-.06.68-.12 1.02-.17m0 0a48.11 48.11 0 013.48-.4m7.5 0v-.92c0-1.18-.91-2.16-2.09-2.2a51.96 51.96 0 00-3.32 0c-1.18.04-2.09 1.02-2.09 2.2v.92m7.5 0a48.67 48.67 0 00-7.5 0"/></svg>',
+  pdf: '<svg class="w-5 h-5 text-rose-500 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7"><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z"/></svg>',
+  upload: '<svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5m-13.5-9L12 3m0 0l4.5 4.5M12 3v13.5"/></svg>'
+};
+
+const fmtSize = b => b < 1024 * 1024 ? (b / 1024).toFixed(0) + ' KB' : (b / 1024 / 1024).toFixed(2) + ' MB';
+const pagesText = it => it.pages === null ? 'Reading…' : it.pages < 0 ? 'Unreadable PDF' : it.pages + (it.pages === 1 ? ' page' : ' pages');
+
+function fileHtml(f, i, total) {
+  return `<li class="file-item" draggable="true" data-id="${f.id}">
+    <span class="drag-handle" title="Drag to reorder">${ICON.grip}</span>
+    <span class="file-idx">${i + 1}</span>
+    ${ICON.pdf}
+    <div class="min-w-0 flex-1">
+      <p class="truncate text-sm font-medium text-slate-800" title="${esc(f.name)}">${esc(f.name)}</p>
+      <p class="text-xs ${f.pages !== null && f.pages < 0 ? 'text-rose-500' : 'text-slate-400'}"><span data-pages-for="${f.id}">${pagesText(f)}</span> · ${fmtSize(f.size)}</p>
+    </div>
+    <div class="flex items-center">
+      <button type="button" class="icon-btn move-file-up" title="Move up" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button>
+      <button type="button" class="icon-btn move-file-down" title="Move down" aria-label="Move down" ${i === total - 1 ? 'disabled' : ''}>${ICON.down}</button>
+      <button type="button" class="icon-btn danger remove-file-btn" title="Remove file" aria-label="Remove file">${ICON.x}</button>
+    </div>
+  </li>`;
+}
+
+function sectionHtml(sec, i) {
+  const n = sections.length;
+  const opts = [['manual', 'Manual order'], ['asc', 'Name A → Z'], ['desc', 'Name Z → A']]
+    .map(([v, l]) => `<option value="${v}" ${sec.sort === v ? 'selected' : ''}>${l}</option>`).join('');
+  return `<div class="section-card fade-in" data-section="${sec.id}">
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+      <span class="sec-num">${i + 1}</span>
+      <input type="text" class="field section-title-input flex-1 min-w-[10rem] !font-semibold" value="${esc(sec.title)}" placeholder="Section ${i + 1} title" aria-label="Section title" />
+      <div class="flex items-center gap-1">
+        <select class="field sort-select !py-1.5 !w-auto" aria-label="File order for this section" title="File order">${opts}</select>
+        <button type="button" class="icon-btn move-section-up" title="Move section up" aria-label="Move section up" ${i === 0 ? 'disabled' : ''}>${ICON.up}</button>
+        <button type="button" class="icon-btn move-section-down" title="Move section down" aria-label="Move section down" ${i === n - 1 ? 'disabled' : ''}>${ICON.down}</button>
+        <button type="button" class="icon-btn danger remove-section-btn" title="Delete section" aria-label="Delete section">${ICON.trash}</button>
+      </div>
+    </div>
+    <ul class="file-list">
+      ${sec.files.length ? sec.files.map((f, k) => fileHtml(f, k, sec.files.length)).join('')
+        : '<li class="empty-hint">No files yet — add PDFs below, or drag a file here from another section.</li>'}
+    </ul>
+    <label class="drop-zone">
+      ${ICON.upload}
+      <span><strong>Drop PDFs here</strong> or click to browse</span>
+      <input type="file" multiple accept=".pdf,application/pdf" class="hidden add-files-input" />
+    </label>
+  </div>`;
+}
+
+function render() {
+  sectionsContainer.innerHTML = sections.map(sectionHtml).join('');
+  updateSummary();
+}
+
+function updateSummary() {
+  const files = sections.flatMap(s => s.files);
+  mergeBtn.disabled = files.length === 0;
+  $('preview-btn').disabled = files.length === 0;
+  if (!files.length) { $('summary').textContent = 'No files added yet.'; return; }
+  const reading = files.some(f => f.pages === null);
+  const pages = files.reduce((a, f) => a + (f.pages > 0 ? f.pages : 0), 0);
+  const secCount = sections.filter(s => s.files.length).length;
+  $('summary').textContent = `${files.length} file${files.length === 1 ? '' : 's'} in ${secCount} section${secCount === 1 ? '' : 's'}` +
+    ` · ${pages}${reading ? '+' : ''} page${pages === 1 ? '' : 's'} (plus cover and contents)`;
+}
+
+function setStatus(text, kind) {
+  statusDiv.textContent = text || '';
+  statusDiv.className = 'mt-3 text-sm text-center min-h-[1.5rem] ' +
+    (kind === 'error' ? 'text-rose-600' : kind === 'ok' ? 'text-emerald-600 font-medium' : 'text-slate-600');
+}
+
+function newSection() {
+  return { id: ++secCounter, title: 'Section ' + (sections.length + 1), sort: defaultSort, files: [] };
+}
+const findSection = id => sections.find(s => s.id === Number(id));
+
+async function readPageCount(item) {
+  try {
+    const doc = await PDFDocument.load(await item.file.arrayBuffer(), { ignoreEncryption: true, updateMetadata: false });
+    item.pages = doc.getPageCount();
+  } catch (e) { item.pages = -1; }
+  const el = document.querySelector(`[data-pages-for="${item.id}"]`);
+  if (el) {
+    el.textContent = pagesText(item);
+    if (item.pages < 0) el.parentElement.classList.replace('text-slate-400', 'text-rose-500');
+  }
+  updateSummary();
+}
+
+function addFiles(sec, fileList) {
+  const all = Array.from(fileList);
+  const pdfs = all.filter(f => /\.pdf$/i.test(f.name) || f.type === 'application/pdf');
+  const added = [];
+  for (const file of pdfs) {
+    if (sec.files.some(x => x.name === file.name && x.size === file.size)) continue;
+    const item = { id: ++fileCounter, file, name: file.name, size: file.size, pages: null };
+    sec.files.push(item); added.push(item);
+  }
+  applySort(sec);
+  render();
+  if (all.length - pdfs.length > 0) setStatus(`${all.length - pdfs.length} non-PDF file(s) were skipped.`, 'error');
+  added.forEach(readPageCount);
+}
+
+function moveFile(sec, idx, delta) {
+  const j = idx + delta;
+  if (j < 0 || j >= sec.files.length) return;
+  [sec.files[idx], sec.files[j]] = [sec.files[j], sec.files[idx]];
+  sec.sort = 'manual';
+  render();
+}
+
+/* ---------- buttons, inputs ---------- */
+$('add-section-btn').addEventListener('click', () => { sections.push(newSection()); render(); });
+
+globalSort.addEventListener('change', () => {
+  defaultSort = globalSort.value;
+  sections.forEach(s => { s.sort = defaultSort; applySort(s); });
+  render();
+});
+
+sectionsContainer.addEventListener('click', e => {
+  const card = e.target.closest('.section-card');
+  if (!card) return;
+  const sec = findSection(card.dataset.section);
+  const si = sections.indexOf(sec);
+
+  if (e.target.closest('.remove-section-btn')) {
+    if (sec.files.length && !confirm(`Delete "${sec.title}" and its ${sec.files.length} file(s) from the list?`)) return;
+    sections.splice(si, 1); render(); return;
+  }
+  if (e.target.closest('.move-section-up') && si > 0) { [sections[si - 1], sections[si]] = [sections[si], sections[si - 1]]; render(); return; }
+  if (e.target.closest('.move-section-down') && si < sections.length - 1) { [sections[si + 1], sections[si]] = [sections[si], sections[si + 1]]; render(); return; }
+
+  const li = e.target.closest('.file-item');
+  if (li) {
+    const idx = sec.files.findIndex(f => f.id === Number(li.dataset.id));
+    if (e.target.closest('.remove-file-btn')) { sec.files.splice(idx, 1); render(); }
+    else if (e.target.closest('.move-file-up')) moveFile(sec, idx, -1);
+    else if (e.target.closest('.move-file-down')) moveFile(sec, idx, 1);
+  }
+});
+
+sectionsContainer.addEventListener('input', e => {
+  if (e.target.classList.contains('section-title-input')) {
+    findSection(e.target.closest('.section-card').dataset.section).title = e.target.value;
+  }
+});
+
+sectionsContainer.addEventListener('change', e => {
+  const card = e.target.closest('.section-card');
+  if (!card) return;
+  const sec = findSection(card.dataset.section);
+  if (e.target.classList.contains('sort-select')) {
+    sec.sort = e.target.value; applySort(sec); render();
+  } else if (e.target.classList.contains('add-files-input')) {
+    addFiles(sec, e.target.files);
+    e.target.value = '';
+  }
+});
+
+/* ---------- drag & drop: reorder files (within and between sections) ---------- */
+function clearIndicators() {
+  sectionsContainer.querySelectorAll('.drop-before,.drop-after').forEach(el => el.classList.remove('drop-before', 'drop-after'));
+  sectionsContainer.querySelectorAll('.drop-end').forEach(el => el.classList.remove('drop-end'));
+  sectionsContainer.querySelectorAll('.zone-active').forEach(el => el.classList.remove('zone-active'));
+}
+
+// Which position in `list` would the dragged item land at, given the pointer's Y?
+function dropPosition(list, y) {
+  const items = Array.from(list.querySelectorAll('.file-item')).filter(li => Number(li.dataset.id) !== drag.itemId);
+  for (let i = 0; i < items.length; i++) {
+    const r = items[i].getBoundingClientRect();
+    if (y < r.top + r.height / 2) return { index: i, before: items[i], last: null };
+  }
+  return { index: items.length, before: null, last: items[items.length - 1] || null };
+}
+
+const hasOsFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files');
+
+sectionsContainer.addEventListener('dragstart', e => {
+  const li = e.target.closest && e.target.closest('.file-item');
+  if (!li) return;
+  drag = { itemId: Number(li.dataset.id), from: Number(li.closest('.section-card').dataset.section) };
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', li.dataset.id);
+  requestAnimationFrame(() => li.classList.add('dragging'));
+});
+
+sectionsContainer.addEventListener('dragover', e => {
+  if (!drag) {                                          // PDFs dragged in from the desktop
+    const card = e.target.closest('.section-card');
+    if (card && hasOsFiles(e)) { e.preventDefault(); clearIndicators(); card.querySelector('.drop-zone').classList.add('zone-active'); }
+    return;
+  }
+  const card = e.target.closest('.section-card');
+  if (!card) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'move';
+  clearIndicators();
+  const list = card.querySelector('.file-list');
+  const pos = dropPosition(list, e.clientY);
+  if (pos.before) pos.before.classList.add('drop-before');
+  else if (pos.last) pos.last.classList.add('drop-after');
+  else list.classList.add('drop-end');
+});
+
+sectionsContainer.addEventListener('drop', e => {
+  const card = e.target.closest('.section-card');
+  if (!card) return;
+  const target = findSection(card.dataset.section);
+
+  if (!drag) {
+    if (hasOsFiles(e)) { e.preventDefault(); clearIndicators(); addFiles(target, e.dataTransfer.files); }
+    return;
+  }
+  e.preventDefault();
+  const pos = dropPosition(card.querySelector('.file-list'), e.clientY);
+  const source = sections.find(s => s.files.some(f => f.id === drag.itemId));
+  const from = source.files.findIndex(f => f.id === drag.itemId);
+  const before = target.files.map(f => f.id).join();
+  const [item] = source.files.splice(from, 1);
+  target.files.splice(pos.index, 0, item);
+  const changed = source !== target || target.files.map(f => f.id).join() !== before;
+  if (changed) target.sort = 'manual';                  // a manual drop replaces the automatic order
+  drag = null; clearIndicators(); render();
+});
+
+sectionsContainer.addEventListener('dragleave', e => {
+  const card = e.target.closest('.section-card');
+  if (card && !card.contains(e.relatedTarget)) clearIndicators();
+});
+document.addEventListener('dragend', () => { drag = null; clearIndicators(); sectionsContainer.querySelectorAll('.dragging').forEach(el => el.classList.remove('dragging')); });
+// Stop the browser from opening a PDF dropped outside a section
+window.addEventListener('dragover', e => { if (hasOsFiles(e)) e.preventDefault(); });
+window.addEventListener('drop', e => { if (hasOsFiles(e)) e.preventDefault(); });
+
+/* ---------- cover details & image ---------- */
+$('add-subject-row-btn').addEventListener('click', () => {
+  const row = document.createElement('div');
+  row.className = 'detail-row flex items-center gap-2 fade-in';
+  row.innerHTML = `<input type="text" class="field detail-label w-2/5" placeholder="Label (e.g., Subject)" />
+                   <input type="text" class="field detail-value flex-1" placeholder="Value" />
+                   <button type="button" class="icon-btn danger remove-detail-row" aria-label="Remove detail">${ICON.x}</button>`;
+  detailsContainer.appendChild(row);
+  row.querySelector('.detail-label').focus();
+});
+detailsContainer.addEventListener('click', e => { if (e.target.closest('.remove-detail-row')) e.target.closest('.detail-row').remove(); });
+
+coverImageInput.addEventListener('change', () => {
+  const file = coverImageInput.files[0];
+  if (!file) { imagePreview.classList.add('hidden'); imagePreview.classList.remove('flex'); return; }
+  const reader = new FileReader();
+  reader.onload = ev => { previewImg.src = ev.target.result; imagePreview.classList.remove('hidden'); imagePreview.classList.add('flex'); };
+  reader.readAsDataURL(file);
+});
+$('remove-image-btn').addEventListener('click', () => {
+  coverImageInput.value = '';
+  imagePreview.classList.add('hidden'); imagePreview.classList.remove('flex');
+});
+
+/* ---------- header image: trim blank space at the bottom so the ruler sits close to the last line ---------- */
+async function trimBottomWhitespace(file) {
+  try {
+    const bmp = await createImageBitmap(file);
+    const w = bmp.width, h = bmp.height;
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const ctx = cv.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(bmp, 0, 0);
+    const d = ctx.getImageData(0, 0, w, h).data;
+    const o = (h - 1) * w * 4;                               // reference background = bottom-left pixel
+    const ref = d[o + 3] < 10 ? [255, 255, 255] : [d[o], d[o + 1], d[o + 2]];
+    const TOL = 22;
+    const blank = y => {
+      for (let x = 0, i = y * w * 4; x < w; x++, i += 4) {
+        if (d[i + 3] < 10) continue;                         // transparent
+        if (Math.abs(d[i] - ref[0]) > TOL || Math.abs(d[i + 1] - ref[1]) > TOL || Math.abs(d[i + 2] - ref[2]) > TOL) return false;
+      }
+      return true;
+    };
+    let last = h - 1;
+    while (last > 0 && blank(last)) last--;
+    const pad = Math.ceil(8 * w / 595);                      // ~8pt of breathing room once scaled to page width
+    const newH = Math.min(h, last + 1 + pad);
+    if (newH >= h - 2) return file;                          // nothing worth trimming
+    const out = document.createElement('canvas'); out.width = w; out.height = newH;
+    out.getContext('2d').drawImage(bmp, 0, 0, w, newH, 0, 0, w, newH);
+    const type = file.type === 'image/jpeg' ? 'image/jpeg' : 'image/png';
+    const blob = await new Promise(r => out.toBlob(r, type, 0.95));
+    return blob || file;
+  } catch (e) { return file; }
+}
+
+document.querySelectorAll('.sub-chip').forEach(b => b.addEventListener('click', () => {
+  $('cover-sub-text').value = b.dataset.text; $('cover-sub-text').focus();
+}));
+
+async function gatherInputs() {
+    const details = Array.from(detailsContainer.querySelectorAll('.detail-row')).map(r => ({
+      label: r.querySelector('.detail-label').value.trim(),
+      value: r.querySelector('.detail-value').value.trim()
+    })).filter(d => d.label && d.value);
+
+    const cover = {
+      title: $('cover-title').value, titleFont: $('cover-title-font').value, titleSize: $('cover-title-size').value,
+      author: $('cover-author').value, authorFont: $('cover-author-font').value, authorSize: $('cover-author-size').value, details,
+      sub: { text: $('cover-sub-text').value, font: $('cover-sub-font').value, size: $('cover-sub-size').value },
+      image: coverImageInput.files[0] ? await trimBottomWhitespace(coverImageInput.files[0]) : null, includeDate: $('include-date').checked
+    };
+    const payload = sections.map((s, i) => ({
+      title: s.title.trim() || `Section ${i + 1}`,
+      files: s.files.map(f => ({ name: f.name, file: f.file, pageCount: f.pages }))
+    }));
+    return { cover, payload };
+}
+
+/* ---------- preview (cover + contents) ---------- */
+async function ensurePdfJs() {
+  if (typeof pdfjsLib === 'undefined') throw new Error('The preview library did not load. Check your internet connection and reload the page.');
+  if (!pdfjsLib.GlobalWorkerOptions.workerSrc) {
+    const url = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    try {
+      const code = await (await fetch(url)).text();
+      pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+    } catch (e) { pdfjsLib.GlobalWorkerOptions.workerSrc = url; }
+  }
+}
+
+let previewRun = 0;
+async function renderPreview() {
+  const run = ++previewRun, body = $('preview-body');
+  body.innerHTML = '<p class="text-sm text-slate-500 text-center py-8">Building preview…</p>';
+  try {
+    const { cover, payload } = await gatherInputs();
+    if (!payload.some(s => s.files.length)) throw new Error('Add at least one PDF to preview.');
+    if (payload.some(s => s.files.some(f => f.pageCount === null))) {
+      await new Promise(r => setTimeout(r, 400));                 // page counts still being read
+      const again = await gatherInputs();
+      payload.splice(0, payload.length, ...again.payload);
+    }
+    const res = await PdfBuilder.buildMergedPdf({ sections: payload, cover, customFonts, backButton: false, preview: true });
+    await ensurePdfJs();
+    const pdf = await pdfjsLib.getDocument({ data: res.bytes }).promise;
+    if (run !== previewRun) return;
+    body.innerHTML = '';
+    const cssW = Math.max(280, Math.min(680, body.clientWidth - 32)), dpr = window.devicePixelRatio || 1;
+    for (let i = 1; i <= res.previewPages; i++) {
+      const page = await pdf.getPage(i);
+      const scale = cssW / page.getViewport({ scale: 1 }).width;
+      const vp = page.getViewport({ scale: scale * dpr });
+      const fig = document.createElement('figure');
+      fig.className = 'mx-auto';
+      fig.style.width = cssW + 'px';
+      const cap = document.createElement('figcaption');
+      cap.className = 'text-xs font-semibold text-slate-500 mb-1.5';
+      cap.textContent = res.labels[i - 1];
+      const cv = document.createElement('canvas');
+      cv.width = Math.floor(vp.width); cv.height = Math.floor(vp.height);
+      cv.style.cssText = 'width:100%;height:auto;background:#fff;box-shadow:0 2px 12px rgba(15,23,42,.18);border-radius:2px;display:block';
+      fig.append(cap, cv); body.appendChild(fig);
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    }
+  } catch (err) {
+    console.error(err);
+    body.innerHTML = '<p class="text-sm text-rose-600 text-center py-8"></p>';
+    body.firstChild.textContent = 'Preview error: ' + err.message;
+  }
+}
+function openPreview() { $('preview-modal').classList.remove('hidden'); document.body.style.overflow = 'hidden'; renderPreview(); }
+function closePreview() { previewRun++; $('preview-modal').classList.add('hidden'); document.body.style.overflow = ''; }
+$('preview-btn').addEventListener('click', openPreview);
+$('preview-refresh').addEventListener('click', renderPreview);
+$('preview-close').addEventListener('click', closePreview);
+$('preview-modal').addEventListener('click', e => { if (e.target === $('preview-modal')) closePreview(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && !$('preview-modal').classList.contains('hidden')) closePreview(); });
+
+/* ---------- generate ---------- */
+mergeBtn.addEventListener('click', async () => {
+  if (!sections.some(s => s.files.length)) { setStatus('Please add at least one PDF file.', 'error'); return; }
+  mergeBtn.disabled = true;
+  $('merge-spinner').classList.remove('hidden');
+  $('merge-label').textContent = 'Working…';
+  downloadContainer.classList.add('hidden');
+  setStatus('Preparing…');
+
+  try {
+    const { cover, payload } = await gatherInputs();
+
+    const bytes = await PdfBuilder.buildMergedPdf({
+      sections: payload, cover, customFonts, backButton: $('back-button').checked, onProgress: m => setStatus(m)
+    });
+
+    if (lastUrl) URL.revokeObjectURL(lastUrl);
+    lastUrl = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+    const slug = cover.title.trim().replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 60);
+    downloadLink.href = lastUrl;
+    downloadLink.download = (slug || 'merged-document') + '.pdf';
+    downloadContainer.classList.remove('hidden');
+    setStatus('✅ Your merged PDF is ready.', 'ok');
+  } catch (err) {
+    console.error(err);
+    setStatus('Error: ' + err.message, 'error');
+  } finally {
+    mergeBtn.disabled = !sections.some(s => s.files.length);
+    $('merge-spinner').classList.add('hidden');
+    $('merge-label').textContent = 'Generate merged PDF';
+  }
+});
+
+sections.push(newSection());
+render();
+</script>
+</body>
+</html>
